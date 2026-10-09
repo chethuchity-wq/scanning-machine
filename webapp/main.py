@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -410,6 +410,25 @@ def worklist(request: Request, day: Optional[str] = None, user: dict = Depends(r
             "flagged": sum(bool(s["needs_review"]) for s in studies),
         },
     )
+
+
+@app.get("/health")
+def health():
+    """
+    For monitoring: no login, and no patient details - only whether the
+    database answers and when the last report was made. A long gap during
+    clinic hours means the pipeline has stopped.
+    """
+    try:
+        last = db.last_report_time()
+    except Exception as e:
+        print(f"[dashboard] Health check: database error: {e}")
+        return JSONResponse({"status": "error", "database": False}, status_code=503)
+    return {
+        "status": "ok",
+        "database": True,
+        "last_report_at": last.replace(tzinfo=timezone.utc).isoformat() if last else None,
+    }
 
 
 @app.get("/day-status")

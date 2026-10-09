@@ -324,6 +324,12 @@ def day_signature(clinic_id: int, study_date: str) -> str:
     return f"{count}-{last_id or 0}"
 
 
+def last_report_time() -> Optional[datetime]:
+    """When the pipeline last recorded a report (UTC), for the health check."""
+    with SessionLocal() as session:
+        return session.query(func.max(Report.generated_at)).scalar()
+
+
 def edited_report_path(orthanc_study_id: str) -> Optional[str]:
     """
     The Word report of this scan if the doctor has already edited it, else
