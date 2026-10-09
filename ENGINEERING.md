@@ -97,12 +97,33 @@ first gap to close.
 ## 3. Architecture
 
 ```
-Orthanc ─► Ingest ─► Extract ─► Rules ─► Draft report ─► Doctor review ─► Final (signed, locked)
-           (queue)   SR first,  versioned               (worklist)        audit trail
-                     OCR next,  normal-range
-                     with       tables
-                     confidence
+Orthanc ─► Ingest ─► Extract ─► Rules ─► Draft report ─► Nurse completes ─► Print on letterhead
+           (queue)   SR first,  versioned               (dictated by         (copy of what was
+                     OCR next,  normal-range             the doctor)          printed is kept)
+                     with       tables                                              │
+                     confidence                                                     ▼
+                                                                     Doctor reads, signs and seals
+                                                                     the paper copy (the record)
 ```
+
+### How clinics work, and what follows from it
+
+In a typical Indian scan room the radiologist scans and dictates, the nurse
+types the values and findings into the report, and the report is printed on
+the clinic's letterhead. The doctor reads the printout and signs and seals it.
+The signed paper copy is the legal record. The software's job is to produce a
+correct report quickly; it does not replace the doctor's signature. So:
+
+- **No sign-off step in the software.** The doctor never has to log in or click
+  "Approve".
+- **Copy of what was printed:** when a report is printed, the exact printed
+  version is saved with the date and time. If the Word file is edited
+  afterwards, the printed copy is kept and the report is marked "changed after
+  printing". This lets the clinic show later what the doctor signed. No extra
+  clicks for anyone.
+- **The dashboard runs only on the scanning PC.** That PC must stay connected to
+  the ultrasound machine to receive the images, so the dashboard is not opened
+  from other PCs.
 
 - **Durable job queue** with retries; processing the same study twice never
   creates a duplicate report. Replaces `watch_state.json`.
@@ -111,9 +132,9 @@ Orthanc ─► Ingest ─► Extract ─► Rules ─► Draft report ─► Doc
   values are highlighted for review.
 - **Rules and normal ranges as versioned data** with cited references, not
   Python code. Each report records which rules version produced it.
-- **The doctor stays in control:** the software only produces drafts. A report
-  is final only when a logged-in doctor approves it. It is then locked; any
-  change creates a new version.
+- **The doctor stays in control:** the software only fills a draft. Low-confidence
+  or missing values are flagged for the nurse, and the doctor's signature on the
+  printout is what makes a report final.
 - **Clear module boundaries** with defined inputs and outputs, each testable on
   its own.
 - **Database:** SQLite with WAL mode and Alembic migrations for a single
@@ -141,11 +162,20 @@ most of the risk and are split most carefully.
 
 Governed by the DPDP Act and PCPNDT record-keeping.
 
-- Individual logins with roles: doctor, operator, admin. No shared accounts.
-- **Audit log** of who viewed, edited, approved or printed each report. It can
-  only be added to, never edited.
-- Database and backups encrypted at rest; HTTPS for the dashboard, even on the
-  local network.
+- **Access is controlled by Windows, not by app logins.** The dashboard runs in
+  local-only mode (`DASHBOARD_LOGIN_REQUIRED = False`) and refuses every
+  connection that does not come from the PC itself. App logins on a shared
+  scan-room PC would protect nothing a Windows password doesn't, and they
+  would not protect the report files, images or Orthanc. Installation must set:
+  - a Windows account password
+  - automatic screen lock after a few minutes idle
+  - BitLocker on the disk, if the Windows edition has it
+- **No HTTPS needed** while the dashboard is only opened on the scanning PC: no
+  report data crosses a network. It becomes necessary only if a clinic ever
+  opens the dashboard from another PC or remotely, together with logins.
+- **Audit log** of when each report was generated, edited, remade and printed.
+  It can only be added to, never edited.
+- Backups encrypted.
 - Automatic, tested backups, kept for the retention period PCPNDT requires
   (confirm the exact period).
 - `pip-audit` dependency scanning, an SBOM (list of every library shipped), and
@@ -262,7 +292,8 @@ then run `python tools/record_reference.py --all`.
    restructured before these exist. *The harness, unit tests and three example
    cases are in place; real anonymised studies from each scanner model still
    need adding.*
-3. **Doctor approval and audit log.**
+3. **Copy of the printed report, and audit log.** No approval step or logins;
+   see [How clinics work](#how-clinics-work-and-what-follows-from-it).
 4. **Rules and normal ranges as versioned data.**
 5. **Restructure into the package layout**, one module at a time, on a branch,
    each step passing the reference tests.
