@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -61,6 +62,20 @@ async def _local_only_without_login(request: Request, call_next):
                 status_code=403,
             )
     return await call_next(request)
+
+
+SLOW_REQUEST_SECONDS = 0.5
+
+
+@app.middleware("http")
+async def _log_slow_requests(request: Request, call_next):
+    """Print any page that takes noticeably long, to find what makes the dashboard slow."""
+    started = time.perf_counter()
+    response = await call_next(request)
+    took = time.perf_counter() - started
+    if took >= SLOW_REQUEST_SECONDS:
+        print(f"[dashboard] [TIME] {request.method} {request.url.path} took {took:.2f}s")
+    return response
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
@@ -469,7 +484,12 @@ def _scan_data(study: dict) -> Optional[dict]:
 def study_scan_image(study_id: int, name: str, user: dict = Depends(require_login)):
     if not re.fullmatch(r"image_\d{2,3}\.jpg", name):
         raise HTTPException(status_code=404, detail="Not found")
-    folder = _scan_data_dir(_study_or_404(user, study_id))
+    # Only the Orthanc ID is needed: the full study entry would list the
+    # whole day again for every image on the page
+    orthanc_id = db.study_orthanc_id(user["clinic_id"], study_id)
+    if orthanc_id is None:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    folder = _scan_data_dir({"orthanc_study_id": orthanc_id})
     if folder is None or not (folder / name).exists():
         raise HTTPException(status_code=404, detail="Not found")
     return FileResponse(folder / name, media_type="image/jpeg")

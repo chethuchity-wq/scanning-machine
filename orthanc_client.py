@@ -19,6 +19,7 @@ import io
 import json
 import os
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -27,6 +28,15 @@ import requests
 from requests.auth import HTTPBasicAuth
 
 import config
+
+
+def _seconds_between(earlier: Optional[str], later: Optional[str]) -> Optional[float]:
+    """Seconds between two Orthanc timestamps (e.g. "20261009T101530"), or None."""
+    try:
+        fmt = "%Y%m%dT%H%M%S"
+        return (datetime.strptime(later[:15], fmt) - datetime.strptime(earlier[:15], fmt)).total_seconds()
+    except (TypeError, ValueError):
+        return None
 
 
 class OrthancClient:
@@ -279,6 +289,10 @@ class OrthancClient:
                         print(f"  [NEW] Stable study detected: {study_id}")
                         try:
                             study_info = self.get_study(study_id)
+                            waited = _seconds_between(study_info.get("LastUpdate"), change.get("Date"))
+                            if waited is not None:
+                                print(f"  [TIME] Orthanc marked it complete {waited:.0f}s after the last image"
+                                      f" (its StableAge setting)")
                             callback(study_id, study_info)
                         except Exception as e:
                             print(f"  [ERROR] Failed to process study {study_id}: {e}")

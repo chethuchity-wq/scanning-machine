@@ -761,21 +761,35 @@ def extract_patient_info(ds: pydicom.Dataset) -> dict:
 READ_WORKERS = min(4, os.cpu_count() or 1)
 
 
-def _read_instances(client: OrthancClient, instance_ids: list[str]) -> list:
+def _read_instances(client: OrthancClient, instance_ids: list[str], timings: dict | None = None) -> list:
     """
     Download each instance and read its measurements and image, several at a
     time. Returns, in the same order, (dataset, measurements, png) or the
-    exception raised for that instance.
+    exception raised for that instance. If `timings` is given, the seconds
+    spent downloading, reading values and making images are added to it
+    (summed over workers, so they can exceed the wall-clock time).
     """
     local = threading.local()
+    lock = threading.Lock()
 
     def read(instance_id):
         try:
             if not hasattr(local, "client"):
                 # One connection per worker: a requests session isn't thread-safe
                 local.client = OrthancClient(client.url)
+            t0 = time.perf_counter()
             ds = local.client.get_instance_as_dataset(instance_id)
-            return ds, process_dataset(ds, filename=instance_id), dicom_to_png_bytes(ds)
+            t1 = time.perf_counter()
+            measurements = process_dataset(ds, filename=instance_id)
+            t2 = time.perf_counter()
+            png = dicom_to_png_bytes(ds)
+            t3 = time.perf_counter()
+            if timings is not None:
+                with lock:
+                    timings["download"] = timings.get("download", 0.0) + t1 - t0
+                    timings["values"] = timings.get("values", 0.0) + t2 - t1
+                    timings["image"] = timings.get("image", 0.0) + t3 - t2
+            return ds, measurements, png
         except Exception as e:
             return e
 
@@ -795,6 +809,8 @@ def process_orthanc_study(client: OrthancClient, study_id: str, scan_type: str |
     print(f"\n{'='*60}")
     print(f"Processing study: {study_id}")
     print(f"{'='*60}")
+    t_start = time.perf_counter()
+    read_timings: dict = {}
 
     # Get study info
     summary = client.get_study_summary(study_id)
@@ -824,7 +840,10 @@ def process_orthanc_study(client: OrthancClient, study_id: str, scan_type: str |
     # Instances are read in parallel - most of the time is reading values off
     # the images (Tesseract), which runs as separate processes - then
     # combined in their original order
-    for instance_id, result in zip(instance_ids, _read_instances(client, instance_ids)):
+    t_listed = time.perf_counter()
+    read_results = _read_instances(client, instance_ids, read_timings)
+    t_read = time.perf_counter()
+    for instance_id, result in zip(instance_ids, read_results):
         if isinstance(result, Exception):
             print(f"    [ERROR] Instance {instance_id[:8]}: {result}")
             continue
@@ -885,6 +904,7 @@ def process_orthanc_study(client: OrthancClient, study_id: str, scan_type: str |
     # Generate the .docx report (scan type detected, unless chosen in the dashboard)
     chosen_type = scan_type
     docx_path, scan_type, confidence, dropped = None, None, 0.0, 0
+    t_report = time.perf_counter()
     try:
         if last_ds is not None:
             docx_path, scan_type, confidence, dropped = generate_docx_from_dicom(
@@ -893,6 +913,7 @@ def process_orthanc_study(client: OrthancClient, study_id: str, scan_type: str |
             )
     except Exception as e:
         print(f"  [DOCX] Could not generate .docx: {e}")
+    t_docx = time.perf_counter()
 
     needs_review, review_reason = _compute_review_flags(
         scan_type, confidence, len(all_measurements), len(report_images),
@@ -933,6 +954,17 @@ def process_orthanc_study(client: OrthancClient, study_id: str, scan_type: str |
             review_reason=review_reason,
         )
 
+    # Where the time went, to find what makes reports slow to appear
+    t_end = time.perf_counter()
+    print(
+        f"  [TIME] total {t_end - t_start:.1f}s | Orthanc lookups {t_listed - t_start:.1f}s"
+        f" | read {len(instance_ids)} instance(s) {t_read - t_listed:.1f}s"
+        f" (download {read_timings.get('download', 0):.1f}s,"
+        f" values/OCR {read_timings.get('values', 0):.1f}s,"
+        f" images {read_timings.get('image', 0):.1f}s, summed over {READ_WORKERS} workers)"
+        f" | save images {t_report - t_read:.1f}s | report {t_docx - t_report:.1f}s"
+        f" | record {t_end - t_docx:.1f}s"
+    )
     print(f"{'='*60}\n")
     return report_path
 

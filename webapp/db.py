@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 from sqlalchemy import Boolean, ForeignKey, String, create_engine, func, inspect, or_, text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, selectinload, sessionmaker
 
 import config
 
@@ -132,11 +132,24 @@ def _migrate_add_doctor_columns() -> None:
                 )
 
 
+def _add_indexes() -> None:
+    """
+    Indexes for the dashboard's lookups (a day's scans, a scan's reports, a
+    study by Orthanc ID). Without them every page reads the whole table,
+    which gets slower with every scan the clinic does.
+    """
+    with engine.begin() as conn:
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_studies_clinic_date ON studies (clinic_id, study_date)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_studies_orthanc ON studies (orthanc_study_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_reports_study ON reports (study_id)"))
+
+
 def init_db() -> None:
     """Create tables if needed and seed a default clinic row. Safe to call repeatedly."""
     Base.metadata.create_all(engine)
     _migrate_add_review_columns()
     _migrate_add_doctor_columns()
+    _add_indexes()
     with SessionLocal() as session:
         if session.query(Clinic).count() == 0:
             session.add(
@@ -286,6 +299,7 @@ def list_day_studies(clinic_id: int, study_date: str) -> list[dict]:
     with SessionLocal() as session:
         studies = (
             session.query(Study)
+            .options(selectinload(Study.reports))
             .filter(Study.clinic_id == clinic_id, Study.study_date == study_date)
             .order_by(Study.created_at, Study.id)
             .all()
@@ -327,6 +341,15 @@ def edited_report_path(orthanc_study_id: str) -> Optional[str]:
         return report.file_path if status == "reviewed" else None
 
 
+def study_orthanc_id(clinic_id: int, study_id: int) -> Optional[str]:
+    """The scan's Orthanc study ID ("" if none), or None if it isn't this clinic's."""
+    with SessionLocal() as session:
+        study = session.get(Study, study_id)
+        if study is None or study.clinic_id != clinic_id:
+            return None
+        return study.orthanc_study_id or ""
+
+
 def get_study(clinic_id: int, study_id: int) -> Optional[dict]:
     """One scan with its record, numbered as on its day's list."""
     with SessionLocal() as session:
@@ -357,7 +380,7 @@ def search_studies(
     flagged. Returns (results, truncated).
     """
     with SessionLocal() as session:
-        query = session.query(Study).filter(Study.clinic_id == clinic_id)
+        query = session.query(Study).options(selectinload(Study.reports)).filter(Study.clinic_id == clinic_id)
         for word in query_text.split():
             like = f"%{word}%"
             query = query.filter(or_(Study.patient_name.ilike(like), Study.patient_id.ilike(like)))
