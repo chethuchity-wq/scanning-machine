@@ -4,9 +4,7 @@ Parses .dcm SR files and returns all numeric measurements
 (e.g. liver size, kidney dimension, etc.) made by the radiologist.
 """
 
-import pydicom
 from pydicom.dataset import Dataset
-from typing import Optional
 
 
 def _get_code_meaning(sequence) -> str:

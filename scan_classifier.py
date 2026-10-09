@@ -27,7 +27,6 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-import pydicom
 from pydicom.dataset import Dataset
 
 # ---------------------------------------------------------------------------
@@ -366,9 +365,9 @@ def _classify_from_ocr(ds: Dataset) -> Optional[tuple[str, float, str]]:
     This relies on the existing ocr_extract infrastructure.
     """
     try:
-        from ocr_extract import extract_measurements_ocr
+        from ocr_extract import extract_measurements_ocr  # noqa: F401 - availability check
         from PIL import Image, ImageOps
-        import numpy as np
+        import numpy as np  # noqa: F401 - availability check
     except ImportError:
         return None
 
@@ -543,7 +542,6 @@ def classify_scan_from_filename(filename: str) -> tuple[str, float, str]:
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    import sys
 
     print("=== Scan Classifier – Text Demo ===\n")
 

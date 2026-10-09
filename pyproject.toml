@@ -1,0 +1,19 @@
+[project]
+name = "scanreport"
+version = "0.1.0"
+description = "Ultrasound DICOM reporting pipeline and dashboard"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv", "dist", "build"]
+
+[tool.ruff.lint]
+# Start with the checks that catch real bugs (syntax errors, undefined names,
+# unused imports and variables). Widen this as the code is cleaned up.
+select = ["E9", "F"]

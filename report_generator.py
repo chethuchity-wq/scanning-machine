@@ -25,12 +25,11 @@ Usage:
 import io
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 from fpdf import FPDF
 
 import config
-from normal_ranges import evaluate_measurement, find_normal_range
+from normal_ranges import evaluate_measurement
 
 
 # ---------------------------------------------------------------------------
@@ -376,7 +375,6 @@ def _add_signature_section(pdf: UltrasoundReportPDF):
     pdf.set_font("Helvetica", "", 10)
 
     # Two signature blocks
-    y = pdf.get_y()
     pdf.set_x(15)
     pdf.cell(80, 5, "_" * 30, new_x="END")
     pdf.cell(20, 5, "", new_x="END")

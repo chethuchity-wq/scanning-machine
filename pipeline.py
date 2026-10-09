@@ -552,7 +552,7 @@ def generate_docx_from_dicom(
         scan_type, confidence, method = classify_scan_from_filename(filename)
 
     if scan_type == "unknown":
-        print(f"  [DOCX] Cannot determine scan type – skipping .docx generation")
+        print("  [DOCX] Cannot determine scan type – skipping .docx generation")
         return None, scan_type, confidence, 0
 
     print(f"  [DOCX] Scan type: {scan_type!r} (confidence {confidence:.0%}, method: {method})")
@@ -1178,7 +1178,7 @@ def search_studies(patient_name: str = None, patient_id: str = None, study_date:
         print(f"ERROR: Cannot connect to Orthanc: {e}")
         sys.exit(1)
 
-    print(f"\nSearching Orthanc...")
+    print("\nSearching Orthanc...")
     results = client.find_studies(
         patient_name=patient_name,
         patient_id=patient_id,
@@ -1222,7 +1222,7 @@ Examples:
     subparsers = parser.add_subparsers(dest="command", help="Pipeline mode")
 
     # Watch mode
-    watch_parser = subparsers.add_parser("watch", help="Watch Orthanc for new studies")
+    subparsers.add_parser("watch", help="Watch Orthanc for new studies")
 
     # Process specific study
     study_parser = subparsers.add_parser("study", help="Process a specific Orthanc study")
@@ -1250,7 +1250,7 @@ Examples:
         sys.exit(0)
 
     print(f"\n{'='*60}")
-    print(f"  Ultrasound DICOM Reporting Pipeline")
+    print("  Ultrasound DICOM Reporting Pipeline")
     print(f"  {config.CLINIC_NAME}")
     print(f"  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"{'='*60}")
