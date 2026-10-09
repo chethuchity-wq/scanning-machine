@@ -13,6 +13,7 @@ NOTE: These are ADULT reference ranges. Pediatric/obstetric values differ.
 Adjust for your clinical context.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Optional
 
@@ -485,6 +486,17 @@ def _normalize(text: str) -> str:
     return text.lower().strip().replace(".", "").replace("-", " ")
 
 
+# Labels this short are abbreviations (RI, LA, PV, EF, CBD...): they only match
+# a name that is exactly the abbreviation. Inside a longer name they belong to
+# something else - "Umbilical Artery RI" is not a renal RI.
+_ABBREVIATION_MAX_LEN = 3
+
+
+def _contains_words(text: str, words: str) -> bool:
+    """True if `words` appears in `text` as whole words, not inside other words."""
+    return re.search(r"\b" + re.escape(words) + r"\b", text) is not None
+
+
 def find_normal_range(measurement_name: str, unit: str = "") -> Optional[NormalRange]:
     """
     Find the matching normal range for a given measurement name.
@@ -506,10 +518,14 @@ def find_normal_range(measurement_name: str, unit: str = "") -> Optional[NormalR
                 continue
             return nr
 
-    # Try partial match (measurement name contains the range label or vice versa)
+    # Try partial match (measurement name contains the range label or vice
+    # versa), by whole words: plain substrings matched "Uterine Artery PI" to
+    # the renal RI range ("ute-ri-ne") and "Placenta" to the left atrium ("p-la")
     for nr in NORMAL_RANGES:
         nr_norm = _normalize(nr.measurement)
-        if nr_norm in name_norm or name_norm in nr_norm:
+        if len(nr_norm) <= _ABBREVIATION_MAX_LEN or len(name_norm) <= _ABBREVIATION_MAX_LEN:
+            continue
+        if _contains_words(name_norm, nr_norm) or _contains_words(nr_norm, name_norm):
             if unit and nr.unit and unit.lower() != nr.unit.lower():
                 continue
             return nr
