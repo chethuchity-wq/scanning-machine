@@ -1,0 +1,15 @@
+{
+  "description": "NT scan with CRL in cm and NT in mm, one value without a unit (must be left blank). Example values, not a real patient.",
+  "scan_type": "nt_scan",
+  "patient": {"patient_name": "EXAMPLE NT", "patient_id": "EX002", "age": "31", "sex": "F", "study_date": "2026-09-15"},
+  "measurements": [
+    {"measurement_name": "CRL", "value": 6.12, "unit": "cm", "context": "DICOM Tag"},
+    {"measurement_name": "Nuchal Translucency", "value": 1.6, "unit": "mm", "context": "OCR"},
+    {"measurement_name": "Nasal Bone", "value": 2.4, "unit": "mm", "context": "OCR"},
+    {"measurement_name": "FHR", "value": 158, "unit": "bpm", "context": "OCR"},
+    {"measurement_name": "Cervical Length", "value": 3.6, "unit": "", "context": "OCR"},
+    {"measurement_name": "Right Uterine Artery", "value": 1.41, "unit": "", "context": "OCR"},
+    {"measurement_name": "Left Uterine Artery", "value": 1.66, "unit": "", "context": "OCR"},
+    {"measurement_name": "Composite Ultrasound Age", "value": 12.71, "unit": "wk", "context": "SR"}
+  ]
+}

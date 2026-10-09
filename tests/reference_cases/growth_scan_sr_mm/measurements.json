@@ -1,0 +1,23 @@
+{
+  "description": "Growth scan as a Philips OB SR sends it: biometry in mm, weight in g, ages in days. Example values, not a real patient.",
+  "scan_type": "growth_scan",
+  "patient": {"patient_name": "EXAMPLE GROWTH", "patient_id": "EX001", "age": "28", "sex": "F", "study_date": "2026-10-01"},
+  "measurements": [
+    {"measurement_name": "BPD", "value": 82.4, "unit": "mm", "context": "SR"},
+    {"measurement_name": "HC", "value": 301.2, "unit": "mm", "context": "SR"},
+    {"measurement_name": "AC", "value": 285.0, "unit": "mm", "context": "SR"},
+    {"measurement_name": "FL", "value": 63.1, "unit": "mm", "context": "SR"},
+    {"measurement_name": "HC/AC ratio", "value": 1.06, "unit": "", "context": "SR"},
+    {"measurement_name": "Estimated Weight", "value": 1890, "unit": "g", "context": "SR"},
+    {"measurement_name": "Fetal Heart Rate", "value": 142, "unit": "{H.B.}/min", "context": "SR"},
+    {"measurement_name": "Amniotic Fluid Index", "value": 132, "unit": "mm", "context": "SR"},
+    {"measurement_name": "Composite Ultrasound Age", "value": 229, "unit": "d", "context": "SR"},
+    {"measurement_name": "Gestational Age by LMP", "value": 232, "unit": "d", "context": "SR"},
+    {"measurement_name": "LMP", "value": "2026-02-11", "unit": "date", "context": "SR"},
+    {"measurement_name": "EDD from LMP", "value": "2026-11-18", "unit": "date", "context": "SR"},
+    {"measurement_name": "EDD from average ultrasound age", "value": "2026-11-21", "unit": "date", "context": "SR"},
+    {"measurement_name": "Umbilical Artery", "value": 0.98, "unit": "", "context": "SR"},
+    {"measurement_name": "Middle Cerebral Artery", "value": 1.72, "unit": "", "context": "SR"},
+    {"measurement_name": "Maternal Heart Rate", "value": 88, "unit": "bpm", "context": "SR"}
+  ]
+}

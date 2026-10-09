@@ -1,0 +1,16 @@
+{
+  "description": "Male abdomen-pelvis with organ sizes as labelled Length/Width, prostate volume calculated. Example values, not a real patient.",
+  "scan_type": "abdomen_pelvis_male",
+  "patient": {"patient_name": "EXAMPLE ABDOMEN", "patient_id": "EX003", "age": "58", "sex": "M", "study_date": "2026-10-05"},
+  "measurements": [
+    {"measurement_name": "Liver Span", "value": 14.1, "unit": "cm", "context": "OCR"},
+    {"measurement_name": "Spleen Length", "value": 98, "unit": "mm", "context": "OCR"},
+    {"measurement_name": "Rt. Kidney Length", "value": 10.4, "unit": "cm", "context": "OCR"},
+    {"measurement_name": "Rt. Kidney Width", "value": 4.8, "unit": "cm", "context": "OCR"},
+    {"measurement_name": "Lt. Kidney Length", "value": 105, "unit": "mm", "context": "OCR"},
+    {"measurement_name": "Lt. Kidney Width", "value": 51, "unit": "mm", "context": "OCR"},
+    {"measurement_name": "Prostate Length", "value": 4.4, "unit": "cm", "context": "OCR"},
+    {"measurement_name": "Prostate Width", "value": 3.9, "unit": "cm", "context": "OCR"},
+    {"measurement_name": "Prostate Height", "value": 3.2, "unit": "cm", "context": "OCR"}
+  ]
+}
