@@ -210,11 +210,58 @@ Collect a normal clinic day of these lines before changing anything else.
 
 ---
 
+## Running the checks
+
+```
+python -m pip install -r requirements-dev.txt
+python -m ruff check .          # lint
+python -m pytest                # all tests
+python -m pip_audit -r requirements.txt   # known security problems in libraries
+```
+
+GitHub runs lint and tests on every push, on Windows with Python 3.11 and
+3.12 (`.github/workflows/tests.yml`).
+
+Dependencies are pinned to exact versions in `requirements.txt`. To upgrade a
+library: change its version, run the tests, then deploy. Check that the new
+version still supports Python 3.11, which clinic PCs may run.
+
+### Reference cases
+
+A reference case is a study, or its extracted values, plus the report it must
+produce, checked by hand once. Every test run regenerates the report and
+fails on any change to the scan type, a field or a line of text.
+
+- **Example cases** in `tests/reference_cases/` use scanner-style values with
+  no patient data. They are committed.
+- **Real cases** are anonymised studies kept in a folder outside the
+  repository. Set `SCANREPORT_REFERENCE_DIR` to that folder. Never commit them.
+
+To add a real case:
+
+1. Make a folder `<case name>/study/` in the reference folder and put the
+   study's anonymised `.dcm` files in it. Optionally add `case.json` with
+   `{"scan_type": "..."}` to force the report form.
+2. Run `python tools/record_reference.py "<case folder>"`. It prints the scan
+   type, fields and report text.
+3. Check that output against the scan. If it is right, keep the
+   `expected.json` it wrote. If not, fix the code first and record again.
+
+Cases recorded with Tesseract are skipped on a PC without it, and the other
+way round, because OCR changes which values are found.
+
+After an intended change to reports, check the differences the tests show,
+then run `python tools/record_reference.py --all`.
+
+---
+
 ## Order of work
 
 1. **Measure speed** with the timing logs and fix the biggest delays.
 2. **Reference-study tests** capturing today's report output. Nothing is
-   restructured before these exist.
+   restructured before these exist. *The harness, unit tests and three example
+   cases are in place; real anonymised studies from each scanner model still
+   need adding.*
 3. **Doctor approval and audit log.**
 4. **Rules and normal ranges as versioned data.**
 5. **Restructure into the package layout**, one module at a time, on a branch,
