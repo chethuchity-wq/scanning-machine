@@ -445,20 +445,98 @@ cannot send you an alert. So it pings an outside service on every poll cycle, an
 
 ## Part J — Updating from Bangalore later
 
-Once Tailscale is up, updates do not need a trip.
+Updates do not need a trip. Test every new version on your own PC with real
+clinic studies first, then deploy in one short AnyDesk session.
 
-1. Commit and push from Bangalore.
-2. Connect over AnyDesk (or open a terminal over Tailscale) and run:
+### 1. Export test studies from the clinic (AnyDesk, about 10 minutes)
+
+Do this once, and again when the clinic starts a new kind of scan.
+
+1. With AnyDesk's file transfer, copy `tools\export_studies.py` from your PC
+   to `C:\scanning-machine\` on the clinic PC. Copying the one file does not
+   update the installed version.
+2. On the clinic PC, in a terminal:
+   ```
+   cd C:\scanning-machine
+   .venv\Scripts\python.exe export_studies.py --per-type 3
+   ```
+   It takes the 3 most recent studies of each report type, removes the
+   patients' names, IDs and birth dates from the DICOM tags, and makes
+   `Desktop\scan-export.zip`. It changes nothing in Orthanc, the database or
+   the reports.
+3. Copy `scan-export.zip` back to your PC with the file transfer.
+4. On the clinic PC, delete `Desktop\scan-export`, `Desktop\scan-export.zip`
+   and `C:\scanning-machine\export_studies.py`.
+
+**The export is still patient data.** Ultrasound images show the patient's name
+burned into the image, which removing tags does not change. Get the clinic's
+permission, keep the export on your PC only, never put it in git, and delete
+it when testing is done.
+
+### 2. Compare the new version with the clinic's (your PC)
+
+Unzip the export to a folder outside the repository, then:
 
 ```
-cd C:\scanning-machine
-git pull
-.venv\Scripts\activate.bat
-pip install -r requirements.txt
+cd g:\scanning-machine
+.venv\Scripts\python.exe tools\compare_versions.py "D:\clinic-tests\scan-export"
 ```
 
-3. Restart both tasks in Task Scheduler.
-4. Verify with a re-sent study that reports are still generated.
+It runs the version installed at the clinic (its commit is recorded in the
+export) and your current version on every study, and lists each change in
+scan type, field values and report text, with the time each took. Install
+Tesseract on your PC first if the clinic has it (the summary says), or the
+OCR values will not match.
+
+Go through every `CHANGED` line. Deploy only when each change is one you
+meant. Then make the studies reference cases, so the tests check them from
+now on (see `ENGINEERING.md`, Reference cases):
+
+```
+set SCANREPORT_REFERENCE_DIR=D:\clinic-tests\scan-export
+.venv\Scripts\python.exe tools\record_reference.py --all
+```
+
+### 3. Deploy (AnyDesk, about 30 minutes)
+
+During clinic hours, when someone there can tell you if reports stop:
+
+1. Push the tested version to GitHub from your PC.
+2. On the clinic PC, note the current version and back up the clinic's data:
+   ```
+   cd C:\scanning-machine
+   git log -1 --oneline
+   mkdir C:\scanning-backup
+   xcopy /E /I data C:\scanning-backup\data
+   copy config_local.py C:\scanning-backup\
+   copy watch_state.json C:\scanning-backup\
+   ```
+   Write down the commit shown by `git log`; it is what you roll back to.
+3. Stop both tasks in Task Scheduler.
+4. Update:
+   ```
+   git pull
+   .venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+   `requirements.txt` pins exact library versions, so this may upgrade or
+   downgrade some libraries. It works with Python 3.11 and 3.12.
+5. Start both tasks.
+6. Check:
+   - `http://localhost:8000/health` shows `"status": "ok"`
+   - re-send one study from the ultrasound machine (or Orthanc Explorer) and
+     confirm its report appears in the worklist and opens correctly
+   - the pipeline log shows the `[TIME]` lines for it
+
+**If anything is wrong, roll back** to the commit you wrote down:
+
+```
+git checkout <commit you wrote down>
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Restart both tasks and check again. If the database is damaged, stop the tasks
+and copy `C:\scanning-backup\data` back over `data` first. Then go back to
+`master` with `git checkout master` once the problem is fixed.
 
 `config_local.py`, `data\`, `reports\` and `watch_state.json` are all gitignored,
 so `git pull` never touches the clinic's credentials, database or generated
