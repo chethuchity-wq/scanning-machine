@@ -27,7 +27,9 @@ WATCH_STATE_FILE = "watch_state.json"  # Persists watch mode's position across r
 # then its DICOM images are deleted from Orthanc to save disk space (the
 # report and the dashboard's image copies are kept). 0 = never delete.
 ORTHANC_KEEP_DAYS = 30
-MAX_REPORT_IMAGES = 6                # Max representative scan images embedded per report
+# Scan images put in a new report; the doctor removes any not wanted in the
+# dashboard. 0 = all of them.
+MAX_REPORT_IMAGES = 0
 HEARTBEAT_URL = ""                   # Dead-man's-switch ping URL (e.g. healthchecks.io) - see config_local.example.py
 
 # ---------------------------------------------------------------------------

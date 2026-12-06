@@ -915,13 +915,13 @@ def process_orthanc_study(client: OrthancClient, study_id: str, scan_type: str |
             })
 
     _save_scan_data(study_id, scan_images, all_measurements)
-    # The first few, in the order they were taken, go at the end of the Word
-    # report - named as in the dashboard's scan panel, where the doctor can
-    # add or remove images
+    # All of them (or the first MAX_REPORT_IMAGES), in the order they were
+    # taken, go at the end of the Word report - named as in the dashboard's
+    # scan panel, where the doctor can add or remove images
     report_images = [
         (scan_image_name(n), item["png"])
         for n, item in enumerate(sorted(scan_images, key=lambda i: i["order"]), 1)
-    ][:config.MAX_REPORT_IMAGES]
+    ][:config.MAX_REPORT_IMAGES or None]
 
     # Late images for a scan whose report the doctor already edited: the
     # dashboard's image panel is updated (above), but a new report would
@@ -1061,7 +1061,7 @@ def process_local_folder(folder_path: str) -> Path:
             print(f"  [{i}] {dcm_path.name} → no measurements")
 
         # Collect representative scan images (skips SR - no pixel data)
-        if len(report_images) < config.MAX_REPORT_IMAGES:
+        if not config.MAX_REPORT_IMAGES or len(report_images) < config.MAX_REPORT_IMAGES:
             png_bytes = dicom_to_png_bytes(ds)
             if png_bytes:
                 report_images.append(png_bytes)
