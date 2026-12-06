@@ -172,6 +172,28 @@
     var node = range.startContainer.nodeType === 3 ? range.startContainer.parentNode : range.startContainer;
     var p = node.closest ? node.closest("p") : null;
     if (!p || !ed.contains(p)) return;
+    // An emptied table row (e.g. a findings line whose text was deleted)
+    // leaves a gap: Backspace / Delete in it removes the whole row
+    var row = p.closest("tr");
+    var rowTable = row && row.closest("table");
+    if (row && ed.contains(row) && !row.textContent.trim() && !row.querySelector("img, table") &&
+        rowTable.querySelectorAll("tr").length > 1) {
+      e.preventDefault();
+      var goTo = e.key === "Backspace" ? row.previousElementSibling || row.nextElementSibling
+                                       : row.nextElementSibling || row.previousElementSibling;
+      row.parentNode.removeChild(row);
+      var paras = goTo ? goTo.querySelectorAll("p") : [];
+      if (paras.length) {
+        var target = e.key === "Backspace" ? paras[paras.length - 1] : paras[0];
+        var r = document.createRange();
+        r.selectNodeContents(target);
+        r.collapse(e.key !== "Backspace");
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+      setDirty(true);
+      return;
+    }
     var blank = null;
     if (e.key === "Backspace" && caretAtStart(p, range)) {
       // first paragraph of the table's first cell -> the line above the table

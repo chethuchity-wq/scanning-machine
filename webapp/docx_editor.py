@@ -453,8 +453,21 @@ def save(path: str | Path, version: str, blocks: list[dict]) -> str:
             _write_segments(doc, new, segments)
             anchor = new
 
+    # A table row removed in the editor: every paragraph of it is missing.
+    # The row goes, unless it is the table's last or starts a vertical merge.
+    pid_of = {p: i for i, p in by_pid.items()}
+    removed = set()
+    for tr in list(doc.element.body.iter(qn("w:tr"))):
+        pids = [pid_of[p] for p in tr.iter(qn("w:p")) if p in pid_of]
+        if (pids and not any(i in seen for i in pids)
+                and not any(_has_drawing(by_pid[i]) for i in pids)
+                and not any(v.get(qn("w:val")) == "restart" for v in tr.iter(qn("w:vMerge")))
+                and len(tr.getparent().findall(qn("w:tr"))) > 1):
+            tr.getparent().remove(tr)
+            removed.update(pids)
+
     for pid, p in by_pid.items():
-        if pid in seen or _has_drawing(p) or _is_page_break(p) or _is_collapsed(p):
+        if pid in seen or pid in removed or _has_drawing(p) or _is_page_break(p) or _is_collapsed(p):
             continue
         parent = p.getparent()
         prev, nxt = p.getprevious(), p.getnext()
