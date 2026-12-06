@@ -152,6 +152,44 @@
   });
   ed.addEventListener("drop", function (e) { e.preventDefault(); });
 
+  // Browsers can't join a table cell to the blank line above or below the
+  // table, so Backspace at the very start of a table (or Delete in an empty
+  // line just before one) does nothing. Remove that blank line instead.
+  function isBlank(el) {
+    return el && el.tagName === "P" && !el.textContent.trim() && !el.querySelector("img");
+  }
+  function caretAtStart(p, range) {
+    var before = document.createRange();
+    before.selectNodeContents(p);
+    before.setEnd(range.startContainer, range.startOffset);
+    return !before.toString().length;
+  }
+  ed.addEventListener("keydown", function (e) {
+    if (e.key !== "Backspace" && e.key !== "Delete") return;
+    var sel = window.getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed) return;
+    var range = sel.getRangeAt(0);
+    var node = range.startContainer.nodeType === 3 ? range.startContainer.parentNode : range.startContainer;
+    var p = node.closest ? node.closest("p") : null;
+    if (!p || !ed.contains(p)) return;
+    var blank = null;
+    if (e.key === "Backspace" && caretAtStart(p, range)) {
+      // first paragraph of the table's first cell -> the line above the table
+      var table = p.closest("table");
+      var cell = p.closest("td");
+      if (table && cell && cell === table.querySelector("td") && cell.querySelector("p") === p) {
+        var prev = table.previousElementSibling;
+        if (isBlank(prev)) blank = prev;
+      }
+    } else if (e.key === "Delete" && isBlank(p) && p.nextElementSibling && p.nextElementSibling.tagName === "TABLE") {
+      blank = p;
+    }
+    if (!blank) return;
+    e.preventDefault();
+    blank.parentNode.removeChild(blank);
+    setDirty(true);
+  });
+
   document.querySelectorAll(".tool").forEach(function (btn) {
     // Keep the text selection when the button is pressed
     btn.addEventListener("mousedown", function (e) { e.preventDefault(); });
@@ -167,7 +205,9 @@
   // back before the change is applied.
   var fontName = document.getElementById("font-name");
   var fontSize = document.getElementById("font-size");
-  var lastRange = null;
+  var fontRange = null;
+  // Blank until the caret is in the report (the first option would mislead)
+  fontName.selectedIndex = fontSize.selectedIndex = -1;
 
   function selectValue(select, value) {
     var found = Array.prototype.some.call(select.options, function (o) { return o.value === value; });
@@ -182,7 +222,7 @@
   document.addEventListener("selectionchange", function () {
     var sel = window.getSelection();
     if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return;
-    lastRange = sel.getRangeAt(0).cloneRange();
+    fontRange = sel.getRangeAt(0).cloneRange();
     var node = sel.focusNode.nodeType === 3 ? sel.focusNode.parentNode : sel.focusNode;
     var style = window.getComputedStyle(node);
     selectValue(fontName, style.fontFamily.split(",")[0].replace(/["']/g, "").trim());
@@ -190,11 +230,11 @@
   });
 
   function applyFont(apply) {
-    if (!lastRange) return;
+    if (!fontRange) return;
     var sel = window.getSelection();
     ed.focus();
     sel.removeAllRanges();
-    sel.addRange(lastRange);
+    sel.addRange(fontRange);
     if (sel.isCollapsed) return;  // nothing selected: choose the text first
     document.execCommand("styleWithCSS", false, false);
     apply();
@@ -227,7 +267,8 @@
         var stray = (node.nodeType === 3 && node.textContent.trim()) ||
                     (node.nodeType === 1 && INLINE[node.tagName]);
         if (node.nodeType === 1 && node.tagName === "DIV" &&
-            !node.classList.contains("dp-img") && !node.classList.contains("page-break")) {
+            !node.classList.contains("dp-img") && !node.classList.contains("page-break") &&
+            !node.classList.contains("dp-gap")) {
           var p = document.createElement("p");
           p.className = "dp";
           while (node.firstChild) p.appendChild(node.firstChild);

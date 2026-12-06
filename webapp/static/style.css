@@ -569,6 +569,7 @@ a.patient:hover { color: var(--blue); text-decoration: underline; }
 .doc table.dt td { padding: 1pt 5pt; }
 .doc table.dt.grid td { border: 1px solid #000; }
 
+.doc .dp-gap { height: 1pt; }
 .doc .dp-img { text-align: center; }
 .doc .dp-img img { max-width: 100%; }
 .doc .page-break { margin: 18px calc(-1 * var(--mr, 0.75in)) 18px calc(-1 * var(--ml, 0.75in)); border-top: 2px dashed #c6d0d8; height: 0; }

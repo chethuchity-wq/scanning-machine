@@ -64,6 +64,10 @@ async def _local_only_without_login(request: Request, call_next):
     return await call_next(request)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+# Added to the script and stylesheet URLs so browsers fetch them again after
+# an update instead of running a cached old copy against the new page
+templates.env.globals["asset_v"] = max(
+    int((BASE_DIR / "static" / f).stat().st_mtime) for f in ("app.js", "style.css"))
 
 
 class RedirectRequired(Exception):

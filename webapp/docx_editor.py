@@ -69,6 +69,13 @@ def _is_page_break(p) -> bool:
     return any(br.get(qn("w:type")) == "page" for br in p.iter(qn("w:br")))
 
 
+def _is_collapsed(p) -> bool:
+    """A blank line between two tables that was deleted in the editor (see _collapse)."""
+    sz = p.find(qn("w:pPr") + "/" + qn("w:rPr") + "/" + qn("w:sz"))
+    return (sz is not None and sz.get(qn("w:val")) == str(_HAIRLINE_PT * 2)
+            and not "".join(t.text or "" for t in p.iter(qn("w:t"))).strip())
+
+
 # ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
@@ -139,6 +146,8 @@ def _render_paragraph(doc, p, pid: int, default_pt: float) -> str:
         return f'<div class="dp-img" contenteditable="false">{_image_html(doc, p)}</div>'
     if _is_page_break(p):
         return '<div class="page-break" contenteditable="false" title="Page break"></div>'
+    if _is_collapsed(p):
+        return '<div class="dp-gap" contenteditable="false"></div>'
     paragraph = Paragraph(p, doc._body)
     classes = ["dp"]
     align = paragraph.alignment
@@ -370,6 +379,36 @@ def _write_segments(doc, p, segments) -> None:
             run.font.size = Pt(size)
 
 
+_HAIRLINE_PT = 1
+
+
+def _collapse(doc, p) -> None:
+    """Empty the paragraph and shrink it to a 1 pt line with no spacing."""
+    _write_segments(doc, p, [])
+    paragraph = Paragraph(p, doc._body)
+    fmt = paragraph.paragraph_format
+    fmt.space_before = fmt.space_after = Pt(0)
+    fmt.line_spacing = Pt(_HAIRLINE_PT)
+    # The empty line's height comes from its paragraph mark's font size
+    ppr = p.get_or_add_pPr()
+    rpr = ppr.find(qn("w:rPr"))
+    if rpr is None:
+        rpr = OxmlElement("w:rPr")
+        later = ppr.find(qn("w:sectPr"))
+        if later is None:
+            later = ppr.find(qn("w:pPrChange"))
+        if later is not None:
+            later.addprevious(rpr)
+        else:
+            ppr.append(rpr)
+    for tag in ("w:sz", "w:szCs"):
+        el = rpr.find(qn(tag))
+        if el is None:
+            el = OxmlElement(tag)
+            rpr.append(el)
+        el.set(qn("w:val"), str(_HAIRLINE_PT * 2))
+
+
 def save(path: str | Path, version: str, blocks: list[dict]) -> str:
     """
     Apply the editor's paragraphs to the .docx and return the new version.
@@ -415,12 +454,17 @@ def save(path: str | Path, version: str, blocks: list[dict]) -> str:
             anchor = new
 
     for pid, p in by_pid.items():
-        if pid in seen or _has_drawing(p) or _is_page_break(p):
+        if pid in seen or _has_drawing(p) or _is_page_break(p) or _is_collapsed(p):
             continue
         parent = p.getparent()
+        prev, nxt = p.getprevious(), p.getnext()
         # A table cell must keep a paragraph; clear it instead
         if parent.tag == qn("w:tc") and len(parent.findall(qn("w:p"))) == 1:
             _write_segments(doc, p, [])
+        elif prev is not None and nxt is not None and prev.tag == nxt.tag == qn("w:tbl"):
+            # Without a paragraph between them Word joins two tables into one:
+            # keep it, as a hairline with no spacing
+            _collapse(doc, p)
         else:
             parent.remove(p)
 
