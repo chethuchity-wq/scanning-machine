@@ -428,6 +428,16 @@ a.patient:hover { color: var(--blue); text-decoration: underline; }
   font-size: 0.95em;
 }
 .toolbar .tool:hover { background: #eef3f7; }
+.toolbar .tool-select {
+  padding: 5px 4px;
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 0.9em;
+}
+#font-name { width: 140px; }
+#font-size { width: 58px; }
 .toolbar .sep { width: 1px; height: 22px; background: var(--border); margin: 0 6px; }
 .toolbar .save { padding: 6px 18px; }
 .toolbar .save:disabled { background: #9db8c9; cursor: default; }

@@ -43,6 +43,16 @@
       {% if error %}<p class="notice notice-error">{{ error }}</p>{% endif %}
       {% if document %}
       <div class="toolbar" role="toolbar" aria-label="Report editing">
+        <select id="font-name" class="tool-select" title="Font of the selected text">
+          {% for f in ["Calibri", "Arial", "Times New Roman", "Cambria", "Georgia", "Verdana", "Tahoma", "Segoe UI"] %}
+          <option value="{{ f }}" style="font-family:'{{ f }}'">{{ f }}</option>
+          {% endfor %}
+        </select>
+        <select id="font-size" class="tool-select" title="Size of the selected text">
+          {% for s in [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28] %}
+          <option value="{{ s }}">{{ s }}</option>
+          {% endfor %}
+        </select>
         <button type="button" class="tool" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
         <button type="button" class="tool" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
         <button type="button" class="tool" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>

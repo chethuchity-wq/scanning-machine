@@ -162,6 +162,60 @@
     });
   });
 
+  // Font and size of the selected text. Opening a dropdown takes the focus
+  // from the page, so the last selection inside the report is kept and put
+  // back before the change is applied.
+  var fontName = document.getElementById("font-name");
+  var fontSize = document.getElementById("font-size");
+  var lastRange = null;
+
+  function selectValue(select, value) {
+    var found = Array.prototype.some.call(select.options, function (o) { return o.value === value; });
+    if (!found) {
+      var opt = document.createElement("option");
+      opt.value = opt.textContent = value;
+      select.appendChild(opt);
+    }
+    select.value = value;
+  }
+
+  document.addEventListener("selectionchange", function () {
+    var sel = window.getSelection();
+    if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return;
+    lastRange = sel.getRangeAt(0).cloneRange();
+    var node = sel.focusNode.nodeType === 3 ? sel.focusNode.parentNode : sel.focusNode;
+    var style = window.getComputedStyle(node);
+    selectValue(fontName, style.fontFamily.split(",")[0].replace(/["']/g, "").trim());
+    selectValue(fontSize, String(Math.round(parseFloat(style.fontSize) * 0.75 * 2) / 2));
+  });
+
+  function applyFont(apply) {
+    if (!lastRange) return;
+    var sel = window.getSelection();
+    ed.focus();
+    sel.removeAllRanges();
+    sel.addRange(lastRange);
+    if (sel.isCollapsed) return;  // nothing selected: choose the text first
+    document.execCommand("styleWithCSS", false, false);
+    apply();
+    setDirty(true);
+  }
+
+  fontName.addEventListener("change", function () {
+    applyFont(function () { document.execCommand("fontName", false, fontName.value); });
+  });
+
+  fontSize.addEventListener("change", function () {
+    applyFont(function () {
+      // execCommand only knows sizes 1-7: mark with 7, then set the real size in pt
+      document.execCommand("fontSize", false, "7");
+      ed.querySelectorAll('font[size="7"], span[style*="xxx-large"]').forEach(function (el) {
+        el.removeAttribute("size");
+        el.style.fontSize = fontSize.value + "pt";
+      });
+    });
+  });
+
   // Text typed straight into a table cell or the page (e.g. after deleting a
   // whole paragraph) is wrapped back into a paragraph so it gets saved.
   var INLINE = { B: 1, STRONG: 1, I: 1, EM: 1, U: 1, SPAN: 1, BR: 1, FONT: 1 };

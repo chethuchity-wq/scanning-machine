@@ -4,9 +4,9 @@ Edit a Word report in the browser.
 The .docx stays the single source of truth: `render` turns it into HTML in
 which every paragraph is editable, and `save` writes the edited text back
 into the *same* paragraphs, so tables, fonts, bullets, letterhead margin,
-images and footer are untouched. Only text and bold/italic/underline are
-editable - enough for reporting, and it keeps the printout identical to
-what the clinic's template produces.
+images and footer are untouched. Only text, bold/italic/underline and the
+font name/size of selected text are editable - enough for reporting, and it
+keeps the printout identical to what the clinic's template produces.
 
 Paragraphs are addressed by their position ("pid") in a fixed walk of the
 document: body order, descending into table cells row by row. `version` (the
@@ -26,6 +26,7 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from docx.shared import Pt
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 
@@ -79,7 +80,9 @@ _ALIGN_CLASS = {
 }
 
 
-def _run_html(run: Run) -> str:
+def _run_html(run: Run, para_pt: float | None = None) -> str:
+    """A run as inline HTML. Its own font name, and a size that differs from
+    the paragraph's (which the <p> already carries), become a styled span."""
     out = []
     for child in run._r.iterchildren():
         if child.tag == qn("w:t"):
@@ -97,6 +100,13 @@ def _run_html(run: Run) -> str:
         text = f"<i>{text}</i>"
     if run.bold:
         text = f"<b>{text}</b>"
+    style = []
+    if run.font.name:
+        style.append(f"font-family:'{html.escape(run.font.name)}'")
+    if run.font.size and run.font.size.pt != para_pt:
+        style.append(f"font-size:{run.font.size.pt:g}pt")
+    if style:
+        text = f'<span style="{";".join(style)}">{text}</span>'
     return text
 
 
@@ -142,7 +152,7 @@ def _render_paragraph(doc, p, pid: int, default_pt: float) -> str:
         classes.append("kwn")  # page markers keep it with what follows, as Word does
     size = _paragraph_size(paragraph, default_pt)
     before, after = _spacing(paragraph)
-    inner = "".join(_run_html(r) for r in paragraph.runs)
+    inner = "".join(_run_html(r, size) for r in paragraph.runs)
     return (f'<p class="{" ".join(classes)}" data-pid="{pid}" '
             f'style="font-size:{size:g}pt;margin:{before:g}pt 0 {after:g}pt">{inner}</p>')
 
@@ -196,8 +206,7 @@ def render(path: str | Path) -> dict:
     """HTML of the report for the editor, plus the page geometry and version."""
     doc = Document(str(path))
     body = doc.element.body
-    normal = doc.styles["Normal"].font.size
-    default_pt = normal.pt if normal else 11
+    default_pt = _default_pt(doc)
     section = doc.sections[0]
     return {
         "html": _render_blocks(doc, body, _paragraph_index(body), default_pt),
@@ -217,37 +226,84 @@ def render(path: str | Path) -> dict:
 # Saving
 # ---------------------------------------------------------------------------
 
-class _Segments(HTMLParser):
-    """Editor HTML -> [(text, bold, italic, underline)], "\n" for a line break."""
+_LINE_BREAK = ("\n", False, False, False, None, None)
 
-    _TAGS = {"b": "b", "strong": "b", "i": "i", "em": "i", "u": "u"}
+
+def _css_font(value: str) -> str | None:
+    """First family of a CSS font-family list, unquoted."""
+    first = value.split(",")[0].strip().strip("'\"").strip()
+    return first or None
+
+
+def _css_size(value: str) -> float | None:
+    """A CSS font-size in points (the editor writes pt; browsers may write px)."""
+    value = value.strip().lower()
+    try:
+        if value.endswith("pt"):
+            return round(float(value[:-2]), 1)
+        if value.endswith("px"):
+            return round(float(value[:-2]) * 0.75, 1)
+    except ValueError:
+        pass
+    return None
+
+
+class _Segments(HTMLParser):
+    """Editor HTML -> [(text, bold, italic, underline, font, size)], "\n" for a
+    line break. font/size are None where the text keeps the paragraph's own."""
+
+    _MARKS = {"b": "b", "strong": "b", "i": "i", "em": "i", "u": "u"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.stack: list[str] = []
-        self.segments: list[tuple[str, bool, bool, bool]] = []
+        # One frame per open formatting tag: (tag, {"b"/"i"/"u"/"font"/"size": value})
+        self.stack: list[tuple[str, dict]] = []
+        self.segments: list[tuple] = []
 
-    def _flags(self):
-        return ("b" in self.stack, "i" in self.stack, "u" in self.stack)
+    def _current(self, key):
+        for _, frame in reversed(self.stack):
+            if key in frame:
+                return frame[key]
+        return None
 
     def handle_starttag(self, tag, attrs):
-        if tag in self._TAGS:
-            self.stack.append(self._TAGS[tag])
-        elif tag == "br":
-            self.segments.append(("\n", False, False, False))
+        if tag == "br":
+            self.segments.append(_LINE_BREAK)
+            return
+        frame = {}
+        if tag in self._MARKS:
+            frame[self._MARKS[tag]] = True
+        elif tag in ("span", "font"):
+            attrs = dict(attrs)
+            if tag == "font" and attrs.get("face"):
+                frame["font"] = _css_font(attrs["face"])
+            for decl in (attrs.get("style") or "").split(";"):
+                name, _, value = decl.partition(":")
+                name = name.strip().lower()
+                if name == "font-family" and _css_font(value):
+                    frame["font"] = _css_font(value)
+                elif name == "font-size" and _css_size(value):
+                    frame["size"] = _css_size(value)
+        else:
+            return
+        self.stack.append((tag, frame))
 
     def handle_endtag(self, tag):
-        mark = self._TAGS.get(tag)
-        if mark and mark in self.stack:
-            # remove the innermost occurrence
-            del self.stack[len(self.stack) - 1 - self.stack[::-1].index(mark)]
+        # close the innermost open tag of this name
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag:
+                del self.stack[i]
+                break
 
     def handle_data(self, data):
         if data:
-            self.segments.append((data.replace("\xa0", " ").replace(" ", " "), *self._flags()))
+            self.segments.append((data.replace("\xa0", " ").replace(" ", " "),
+                                  bool(self._current("b")), bool(self._current("i")),
+                                  bool(self._current("u")), self._current("font"),
+                                  self._current("size")))
 
 
-def _segments(fragment: str) -> list[tuple[str, bool, bool, bool]]:
+def _segments(fragment: str) -> list[tuple]:
     parser = _Segments()
     parser.feed(fragment or "")
     parser.close()
@@ -256,7 +312,7 @@ def _segments(fragment: str) -> list[tuple[str, bool, bool, bool]]:
     while segs and segs[-1][0] == "\n":
         segs.pop()
     # Merge neighbours with the same formatting
-    merged: list[tuple[str, bool, bool, bool]] = []
+    merged: list[tuple] = []
     for seg in segs:
         if merged and seg[0] != "\n" and merged[-1][0] != "\n" and merged[-1][1:] == seg[1:]:
             merged[-1] = (merged[-1][0] + seg[0], *seg[1:])
@@ -267,11 +323,27 @@ def _segments(fragment: str) -> list[tuple[str, bool, bool, bool]]:
 
 def _current_segments(doc, p) -> list:
     paragraph = Paragraph(p, doc._body)
-    return _segments("".join(_run_html(r) for r in paragraph.runs))
+    size = _paragraph_size(paragraph, _default_pt(doc))
+    return _segments("".join(_run_html(r, size) for r in paragraph.runs))
+
+
+def _default_pt(doc) -> float:
+    normal = doc.styles["Normal"].font.size
+    return normal.pt if normal else 11
+
+
+def _set_font_name(run: Run, name: str) -> None:
+    run.font.name = name
+    # A theme font (e.g. the template's "minor" font) would override the name
+    fonts = run._r.rPr.find(qn("w:rFonts"))
+    for attr in ("w:asciiTheme", "w:hAnsiTheme", "w:cstheme", "w:eastAsiaTheme"):
+        fonts.attrib.pop(qn(attr), None)
+    fonts.set(qn("w:cs"), name)
 
 
 def _write_segments(doc, p, segments) -> None:
-    """Replace the paragraph's runs, keeping the first run's font."""
+    """Replace the paragraph's runs, keeping the first run's font unless the
+    editor gave the text its own font name or size."""
     runs = p.findall(qn("w:r"))
     base_rpr = None
     if runs and runs[0].find(qn("w:rPr")) is not None:
@@ -279,7 +351,7 @@ def _write_segments(doc, p, segments) -> None:
     for r in runs:
         p.remove(r)
     paragraph = Paragraph(p, doc._body)
-    for text, bold, italic, underline in segments:
+    for text, bold, italic, underline, font, size in segments:
         r = OxmlElement("w:r")
         if base_rpr is not None:
             r.append(copy.deepcopy(base_rpr))
@@ -292,6 +364,10 @@ def _write_segments(doc, p, segments) -> None:
         run.bold = bold
         run.italic = italic
         run.underline = underline
+        if font:
+            _set_font_name(run, font)
+        if size:
+            run.font.size = Pt(size)
 
 
 def save(path: str | Path, version: str, blocks: list[dict]) -> str:
