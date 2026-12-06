@@ -59,6 +59,7 @@ from orthanc_client import OrthancClient
 from extract_measurements import extract_from_sr, extract_from_image
 from ocr_extract import extract_measurements_ocr
 from image_extract import dicom_to_png_bytes
+from patient_names import dicom_name, split_name
 from report_generator import generate_report
 from scan_classifier import classify_scan, classify_scan_from_filename
 import fill_report as _fill_report
@@ -749,17 +750,6 @@ def _value_entry(m: dict) -> dict:
     return {"name": str(m.get("measurement_name", "")), "value": str(value), "unit": str(m.get("unit", ""))}
 
 
-_NAME_AGE_RE = re.compile(r"^(?P<name>.*?[A-Za-z].*?)[\s.,-]+(?P<age>\d{1,3})\s*(?:y|yr|yrs|years?)?\.?$", re.I)
-
-
-def split_name_age(name: str) -> tuple[str, str]:
-    """("ARUN KUMAR 27") -> ("ARUN KUMAR", "27"); a name without a trailing age is unchanged."""
-    m = _NAME_AGE_RE.match(name.strip())
-    if m and 0 < int(m.group("age")) <= 120:
-        return m.group("name").strip(), str(int(m.group("age")))
-    return name, ""
-
-
 def extract_patient_info(ds: pydicom.Dataset) -> dict:
     """Extract patient and study info from DICOM dataset."""
     def safe(tag):
@@ -797,18 +787,18 @@ def extract_patient_info(ds: pydicom.Dataset) -> dict:
     sex = safe((0x0010, 0x0040)).upper()  # PatientSex
 
     def person_name(tag):
-        # DICOM names pad empty components: "MADHULATHA^^^^" -> "MADHULATHA"
-        return " ".join(safe(tag).replace("^", " ").split())
+        return dicom_name(safe(tag))
 
-    # The clinic types the age after the name ("ARUN KUMAR 27") because the
-    # scanner's age field is left empty: move it to the age
-    patient_name, name_age = split_name_age(person_name((0x0010, 0x0010)))
+    # The clinic types age and sex after the name ("ARUN KUMAR 27/M") because
+    # the scanner's age is left empty and its sex defaults to F: move them to
+    # the age and sex
+    patient_name, name_age, name_sex = split_name(person_name((0x0010, 0x0010)))
 
     return {
         "patient_name": patient_name,
         "patient_id": safe((0x0010, 0x0020)),
         "age": age or name_age,
-        "sex": sex,            # "M" or "F"
+        "sex": name_sex or sex,  # "M" or "F"
         "dob": dob,
         "study_date": study_date,
         "accession_no": safe((0x0008, 0x0050)),

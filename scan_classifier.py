@@ -30,6 +30,8 @@ from typing import Optional
 import pydicom
 from pydicom.dataset import Dataset
 
+from patient_names import dicom_name, split_name
+
 # ---------------------------------------------------------------------------
 # Keyword rules – checked in the order listed; first match wins within a layer
 # ---------------------------------------------------------------------------
@@ -324,8 +326,10 @@ def _classify_from_exam(ds: Dataset, measurements: list[dict]) -> Optional[tuple
 
 
 def _abdomen_by_sex(ds: Dataset, confidence: float, method: str) -> tuple[str, float, str]:
-    """Abdomen & pelvis form for the patient's sex; female, flagged, if not entered."""
-    sex = _tag_text(ds, (0x0010, 0x0040))  # PatientSex
+    """Abdomen & pelvis form for the patient's sex; female, flagged, if not entered.
+    The sex typed after the name ("ARUN KUMAR 27/M") wins over the scanner's,
+    which defaults to F."""
+    sex = split_name(dicom_name(_tag_text(ds, (0x0010, 0x0010))))[2] or _tag_text(ds, (0x0010, 0x0040))
     if sex == "M":
         return "abdomen_pelvis_male", confidence, method
     if sex == "F":
